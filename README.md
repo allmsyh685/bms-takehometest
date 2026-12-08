@@ -80,13 +80,69 @@ Skema lengkap tersedia di [migrations/001_init.sql](migrations/001_init.sql) dan
 
 ---
 
-## 4. Cara Menjalankan Aplikasi & Mock Secara Lokal
+## 4. Cara Menjalankan dari Awal (Device Baru / Belum Clone Repo)
 
-### Prasyarat
-- **Go** (1.25+ / toolchain otomatis Go 1.26 sesuai `go.mod`)
-- `make` dan `curl` / `openssl` (opsional untuk uji manual)
+Panduan ini disusun dengan asumsi komputer/device masih kosong (belum memiliki Git, Go, maupun source code lokal). **Tidak diperlukan Docker, PostgreSQL, atau MySQL** karena database relasional SQLite sudah tertanam (*embedded*) dan otomatis menjalankan migrasi serta seed data saat aplikasi dijalankan.
 
-### Konfigurasi Environment Variables (Opsional)
+### 4.1 Instalasi Tools yang Diperlukan
+
+| Tool | Sifat | Fungsi |
+| :--- | :--- | :--- |
+| **Git** | Wajib | Clone source code dari repository |
+| **Go (1.25+)** | Wajib | Build, run server, dan jalankan test (`go.mod` menargetkan Go `1.26.0`; Go akan mengunduh toolchain secara otomatis bila diperlukan) |
+| **C Compiler (`gcc` / Xcode CLT / MinGW)** | Disarankan | Diperlukan khusus untuk Go Race Detector (`go test -race`). Menjalankan aplikasi & `go test ./...` biasa tetap jalan tanpa C compiler |
+| **`make`, `curl`, `openssl`** | Opsional | Shortcut command dan uji HTTP/HMAC manual (seluruh perintah tersedia versi `go` murni di bawah) |
+
+#### Linux (Ubuntu / Debian)
+```bash
+# 1. Install git, gcc (untuk -race), make, curl, dan openssl
+sudo apt-get update
+sudo apt-get install -y git build-essential make curl openssl
+
+# 2. Install Go (contoh Linux amd64; ganti versi/arsitektur sesuai device dari https://go.dev/dl/)
+curl -LO https://go.dev/dl/go1.26.0.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.0.linux-amd64.tar.gz
+echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc
+source ~/.bashrc
+```
+
+#### macOS (Homebrew)
+```bash
+# Install Xcode Command Line Tools (menyediakan git, clang/gcc untuk -race, dan make)
+xcode-select --install
+
+# Install Go (jika belum punya Homebrew, install dari https://brew.sh)
+brew install go
+```
+
+#### Windows (PowerShell + winget)
+```powershell
+winget install --id Git.Git -e
+winget install --id GoLang.Go -e
+# Opsional, khusus jika ingin menjalankan `go test -race` di Windows:
+winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
+```
+*(Buka ulang terminal/PowerShell setelah instalasi agar `PATH` terbarui.)*
+
+#### Verifikasi Instalasi Tools
+```bash
+git --version
+go version
+gcc --version   # opsional, untuk memastikan `go test -race` siap dipakai
+```
+
+### 4.2 Clone Repository & Unduh Dependensi
+```bash
+git clone https://github.com/allmsyh685/bms-takehometest.git
+cd bms-takehometest
+
+# Unduh modul Go (modernc.org/sqlite & golang.org/x/sync)
+go mod download
+```
+
+### 4.3 Konfigurasi Environment Variables (Opsional)
+
+Tanpa mengatur variabel apa pun, aplikasi langsung berjalan dengan nilai default lokal berikut:
 
 | Variable | Default | Keterangan |
 | :--- | :--- | :--- |
@@ -98,20 +154,28 @@ Skema lengkap tersedia di [migrations/001_init.sql](migrations/001_init.sql) dan
 | `HMAC_SECRET` | `bimasakti-test-secret` | Secret HMAC-SHA256 untuk header `X-Signature` |
 | `DB_PATH` | `adapter.db` | Lokasi file database SQLite lokal |
 
-### Langkah Menjalankan
+### 4.4 Langkah Menjalankan Aplikasi & Mock
 1. **Terminal 1 — Jalankan Mock Principal (`:8081`):**
    ```bash
-   make run-mock
-   # atau: go run ./cmd/mock-principal
+   go run ./cmd/mock-principal
+   # atau jika make tersedia: make run-mock
    ```
 2. **Terminal 2 — Jalankan Adapter + Callback (`:8080`):**
+   *(Saat pertama jalan, `adapter.db` otomatis dibuat, tabel dimigrasi dari `migrations/001_init.sql`, dan seed data diisi dari `seed/seed.sql`.)*
    ```bash
-   make run-adapter
-   # atau: go run ./cmd/adapter
+   go run ./cmd/adapter
+   # atau jika make tersedia: make run-adapter
    ```
-3. **Reset database lokal (jika ingin mulai dari seed bersih):**
+3. **Verifikasi kedua server aktif (Terminal 3):**
    ```bash
-   make clean
+   curl -s http://localhost:8081/health
+   curl -s http://localhost:8080/health
+   # Keduanya mengembalikan: {"status":"ok"}
+   ```
+4. **Reset database lokal (jika ingin mulai ulang dari seed bersih):**
+   ```bash
+   rm -f adapter.db adapter.db-wal adapter.db-shm
+   # atau: make clean (Windows PowerShell: Remove-Item adapter.db* -ErrorAction SilentlyContinue)
    ```
 
 ---
@@ -190,10 +254,15 @@ make test-scenarios
 ```bash
 # 1. Concurrency test untuk payment request (duplicate key + same bill different keys)
 make demo-payment-concurrency
+# atau tanpa make:
+go test -race -v -run 'TestScenario1_IdempotencyKey_DuplicateAndConflict|TestScenario2_SameBill_DifferentKeys_Concurrent' ./tests/...
 
 # 2. Concurrency test untuk callback (concurrent valid callbacks + duplicate callback)
 make demo-callback-concurrency
+# atau tanpa make:
+go test -race -v -run 'TestScenario4_ConcurrentCallbacks_SameFinalStatus' ./tests/...
 ```
+*(Catatan: jika device belum memasang C compiler/`gcc`, hapus flag `-race` untuk menjalankan test tanpa race detector.)*
 
 ### Pemetaan 7 Skenario Wajib ([tests/scenarios_test.go](tests/scenarios_test.go))
 Setiap skenario menggunakan **file SQLite terpisah** di `t.TempDir()` dengan seed 1 outlet & 2 tagihan Rp60.000, real HTTP server (`httptest.NewServer`), serta memeriksa **status akhir transaksi**, **jumlah transisi ke status final**, dan **jumlah pembayaran yang diproses di mock**:
