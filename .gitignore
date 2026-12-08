@@ -1,0 +1,30 @@
+# Local planning, workspace agent customizations, and test brief (do not commit)
+.agents/
+PLAN.md
+Plan.md
+Tes_Skill_Backend_Engineer.pdf
+
+# Local SQLite database files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Go build, test, and coverage artifacts
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+
+# Local environment & OS files
+.env
+.env.local
+.DS_Store
+Thumbs.db
+
