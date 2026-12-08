@@ -76,8 +76,10 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: err.Error()})
 	case errors.Is(err, domain.ErrAmountMismatch):
 		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: err.Error()})
-	case errors.Is(err, domain.ErrIdempotencyConflict), errors.Is(err, domain.ErrBillAlreadyHasTransaction):
-		writeJSON(w, http.StatusConflict, errorResponse{Error: err.Error()})
+	case errors.Is(err, domain.ErrIdempotencyConflict):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: domain.ErrIdempotencyConflict.Error()})
+	case errors.Is(err, domain.ErrBillAlreadyHasTransaction):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: domain.ErrBillAlreadyHasTransaction.Error()})
 	default:
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
 	}
@@ -101,4 +103,3 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-
