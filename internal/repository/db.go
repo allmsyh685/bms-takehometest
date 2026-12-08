@@ -63,9 +63,20 @@ func buildSQLiteDSN(dbPath string) string {
 		return dbPath + sep + params.Encode()
 	}
 
+	if dbPath == ":memory:" {
+		return "file::memory:?" + params.Encode()
+	}
+
+	slashPath := filepath.ToSlash(dbPath)
+	if len(slashPath) >= 2 && slashPath[1] == ':' &&
+		((slashPath[0] >= 'A' && slashPath[0] <= 'Z') || (slashPath[0] >= 'a' && slashPath[0] <= 'z')) {
+		slashPath = "/" + slashPath
+	}
+
 	u := url.URL{
 		Scheme:   "file",
-		Path:     dbPath,
+		OmitHost: true,
+		Path:     slashPath,
 		RawQuery: params.Encode(),
 	}
 	return u.String()
