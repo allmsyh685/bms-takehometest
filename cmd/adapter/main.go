@@ -44,10 +44,13 @@ func main() {
 
 	pClient := principalclient.New(cfg.PrincipalBaseURL, cfg.PrincipalTimeout)
 	paymentSvc := service.NewPaymentService(repo, pClient)
+	callbackSvc := service.NewCallbackService(repo)
+	callbackHandler := handler.NewCallbackHandler(callbackSvc, cfg.HMACSecret)
 
 	router := handler.NewRouter(handler.RouterDeps{
-		Auth:           repo,
-		PaymentService: paymentSvc,
+		Auth:            repo,
+		PaymentService:  paymentSvc,
+		CallbackHandler: callbackHandler,
 	})
 
 	srv := &http.Server{
@@ -76,4 +79,3 @@ func main() {
 		log.Printf("adapter shutdown error: %v", err)
 	}
 }
-
